@@ -1,15 +1,21 @@
 {
   "expo": {
-    "name": "App",
-    "slug": "App",
+    "name": "SwimTracker",
+    "slug": "swimtracker",
+    "scheme": "swimtracker",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.danielli156.swimtracker",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "SwimTracker uses Bluetooth to download your swim sessions."
+      }
     },
     "android": {
+      "package": "com.danielli156.swimtracker",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -19,7 +25,21 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": [],
+          "neverForLocation": true,
+          "bluetoothAlwaysPermission": "SwimTracker uses Bluetooth to download your swim sessions."
+        }
+      ]
+    ]
   }
 }

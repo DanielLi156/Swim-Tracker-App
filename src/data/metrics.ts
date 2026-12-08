@@ -1,4 +1,4 @@
-import type { Lap, Session, SessionDetail, SessionSummary, Stroke } from './types';
+import type { Lap, SessionDetail, SessionSummary, Stroke } from './types';
 
 /** Strokes per minute for one lap. */
 export function lapStrokeRate(lap: Lap): number {
@@ -10,7 +10,7 @@ export function lapDistancePerStroke(lap: Lap, poolLength: number): number {
   return lap.strokeCount > 0 ? poolLength / lap.strokeCount : 0;
 }
 
-/** The stroke used for most of the distance, or 'mixed' if none covers at least 60%. */
+/** The stroke used for most laps, or 'mixed' if none covers at least 60%. */
 export function mainStrokeOf(laps: Lap[]): Stroke {
   if (laps.length === 0) return 'mixed';
   const counts = new Map<Stroke, number>();
@@ -24,22 +24,6 @@ export function mainStrokeOf(laps: Lap[]): Stroke {
     }
   });
   return bestCount / laps.length >= 0.6 ? best : 'mixed';
-}
-
-/** Session list row built from its laps. */
-export function sessionFromLaps(
-  id: number,
-  laps: Lap[],
-  poolLength: number,
-  unit: Session['distanceUnit'],
-): Session {
-  return {
-    id,
-    durationSec: laps.reduce((t, l) => t + l.timeSec, 0),
-    distance: laps.length * poolLength,
-    distanceUnit: unit,
-    mainStroke: mainStrokeOf(laps),
-  };
 }
 
 export function summarize(detail: SessionDetail): SessionSummary {

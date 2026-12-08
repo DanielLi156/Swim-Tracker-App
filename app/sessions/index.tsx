@@ -70,6 +70,11 @@ export default function SessionsScreen() {
       )}
       <MockBanner />
       {error && <Banner kind="error" message={error} actionTitle="Retry" onAction={load} />}
+      {sessions && sessions.length > 0 && (
+        <Text style={{ color: t.textMuted, fontSize: 13 }}>
+          Sessions and durations are read from the tracker. Distance and stroke are placeholders for now.
+        </Text>
+      )}
     </View>
   );
 

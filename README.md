@@ -4,8 +4,12 @@ Phone app for SwimTracker, a waist-worn swim tracker (Stanford EE186 final proje
 The STM32 records IMU data to flash during a swim. Afterwards the phone connects over
 Bluetooth Low Energy (Nordic UART Service) to view the recorded sessions.
 
-**Current phase: UI only.** BLE scanning and connecting are real. Sessions and all
-metrics come from dummy data (`src/data/DummySessionSource.ts`).
+**What is real and what is not (yet):**
+
+- Real, from the tracker: the session list, each session's duration (sample count /
+  100 Hz), and the raw accelerometer/gyro recording (shown as charts).
+- Placeholder: distance, laps, stroke type, stroke counts and pace. They are invented
+  from the real duration in `src/data/placeholderAnalysis.ts` until swim analysis exists.
 
 Stack: Expo SDK 58 (React Native, TypeScript), expo-router, react-native-ble-plx,
 expo-dev-client. iOS is the primary target; Android should also work.
@@ -109,8 +113,9 @@ Install the build from the link EAS prints, then use `npx expo start` as above.
 
 ## Mock mode
 
-Mock mode shows a fake "SwimTracker" device that connects instantly, so the whole UI can
-be demoed without hardware.
+Mock mode shows a fake "SwimTracker" device that connects instantly, backed by a fake
+firmware that answers `LIST`/`GET` with three synthetic sessions, so the whole app
+(including downloads) can be demoed without hardware.
 
 - **Toggle:** the **Mock mode** switch at the bottom of the Scan screen, or
   **long-press the "SwimTracker" title** (about 1 s).
@@ -125,10 +130,32 @@ be demoed without hardware.
 - iOS: scan is filtered by the NUS service UUID (device names can be cached or missing
   on iOS). Android: unfiltered scan, matched by name `SwimTracker` or the NUS UUID.
 - Scans for 10 s. Device ids are UUIDs on iOS (no MAC address), MACs on Android.
-- On connect: discover services, check NUS and TX exist (error if not), subscribe to TX.
+- On connect: discover services, check NUS, RX and TX exist (error if not), subscribe to TX.
   MTU 247 is requested on Android only; iOS negotiates it automatically.
 - Clear messages for Bluetooth off, not authorized, and unsupported (Simulator).
 - Foreground only, no background BLE.
+
+## Device protocol
+
+The XIAO forwards RX writes to the STM32 UART (115200 baud) and sends UART output back as
+20-byte TX notifications. The app speaks the STM32 firmware's text commands
+(`src/device/DeviceLink.ts`):
+
+| Command | Reply |
+|---|---|
+| `PING` | `PONG` |
+| `LIST` | `SESSIONS <n>`, one `S <index> <sampleCount>` line per session, `END` |
+| `GET <index> <offset> <len>` | `DATA <index> <offset> <len>`, `<len>` raw bytes, `CRC <8 hex>` |
+| error | `ERR <reason>` (e.g. `ERR recording`) |
+
+`GET` returns at most 1024 bytes, so a session is downloaded in 1 KB chunks. Each chunk's
+CRC-32 is checked, and a bad or missing chunk is retried up to 3 times. A sample is 12 bytes:
+six little-endian int16 values (ax ay az gx gy gz), scaled by 4096 LSB/g and 16.4 LSB/(deg/s).
+
+Downloads take a while (raw data is 1.2 KB per second of swimming, and the UART link tops
+out around 11 KB/s), so the detail screen shows progress and keeps downloaded sessions in
+memory until the app closes. Leaving the screen cancels the download. Downloads fail with
+a clear message while the tracker is recording.
 
 ## Code layout
 
@@ -144,19 +171,24 @@ src/ble/
   types.ts                    UUIDs, BleTransport interface
   RealBle.ts                  react-native-ble-plx transport (loaded lazily)
   loadRealBle.ts / .web.ts    detects whether the native module exists
-src/mock/MockBle.ts           fake transport
+src/device/
+  DeviceLink.ts               PING / LIST / GET protocol, chunked download with CRC check
+  imu.ts                      sample format and decoding
+  bytes.ts                    base64, CRC-32, byte queue
+src/mock/
+  MockBle.ts                  fake transport
+  MockFirmware.ts             answers LIST/GET like the STM32, with synthetic IMU data
 src/data/
-  types.ts                    Session, Lap, SessionDetail, SessionSummary
+  types.ts                    Session, Lap, SessionDetail, ImuData, SessionSummary
   SessionSource.ts            interface + getSessionSource()/setSessionSource()
-  DummySessionSource.ts       current hard-coded data
+  DeviceSessionSource.ts      real sessions from the connected tracker
+  placeholderAnalysis.ts      MADE-UP laps/strokes/distance (replace with real analysis)
   metrics.ts                  stroke rate, distance per stroke, summary
 src/ui/                       theme, stroke tags, chart, shared components
 ```
 
-### Adding real data later
+### Adding real swim analysis later
 
-1. Write `DeviceSessionSource implements SessionSource` (send commands via NUS RX,
-   collect TX notifications with `bleManager.onTxData(...)`, parse, analyse).
-2. Call `setSessionSource(new DeviceSessionSource(...))` after connecting.
-
-The screens don't change: they only call `getSessionSource()`.
+Replace the body of `placeholderAnalysis.ts` (or have `DeviceSessionSource.getSessionDetail`
+download the IMU data and analyse it). The screens don't change: they only call
+`getSessionSource()`.

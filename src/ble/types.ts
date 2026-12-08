@@ -45,6 +45,8 @@ export interface BleTransport {
   disconnect(deviceId: string): Promise<void>;
   /** Fires when the link drops for any reason (including our own disconnect). */
   onDisconnected(deviceId: string, listener: () => void): () => void;
-  /** Raw TX notifications (base64), for the future download protocol. */
-  onTxData(listener: (base64: string) => void): () => void;
+  /** Write text to the NUS RX characteristic (forwarded to the STM32 UART). */
+  writeRx(deviceId: string, text: string): Promise<void>;
+  /** Bytes from TX notifications (STM32 UART output). */
+  onTxData(listener: (bytes: Uint8Array) => void): () => void;
 }

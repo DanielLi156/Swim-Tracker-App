@@ -1,10 +1,12 @@
 // Only loaded through loadRealBle(), after checking the native module exists.
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BleManager as PlxManager, State, type Device, type Subscription } from 'react-native-ble-plx';
+import { asciiToBytes, base64ToBytes, bytesToBase64 } from '../device/bytes';
 import {
   ANDROID_MTU,
   BleUserError,
   DEVICE_NAME,
+  NUS_RX_UUID,
   NUS_SERVICE_UUID,
   NUS_TX_UUID,
   type BleTransport,
@@ -33,7 +35,7 @@ export class RealBle implements BleTransport {
   readonly kind = 'real' as const;
   private manager = new PlxManager();
   private txSub: Subscription | null = null;
-  private txListeners = new Set<(base64: string) => void>();
+  private txListeners = new Set<(bytes: Uint8Array) => void>();
 
   async getState(): Promise<BtState> {
     return STATE_MAP[await this.manager.state()];
@@ -94,8 +96,8 @@ export class RealBle implements BleTransport {
         throw new BleUserError('This device does not have the SwimTracker data service (Nordic UART).');
       }
       const chars = await nus.characteristics();
-      if (!chars.some((c) => sameUuid(c.uuid, NUS_TX_UUID))) {
-        throw new BleUserError('SwimTracker data service is missing its TX characteristic.');
+      if (!chars.some((c) => sameUuid(c.uuid, NUS_TX_UUID)) || !chars.some((c) => sameUuid(c.uuid, NUS_RX_UUID))) {
+        throw new BleUserError('SwimTracker data service is missing its RX/TX characteristics.');
       }
       this.txSub?.remove();
       this.txSub = this.manager.monitorCharacteristicForDevice(
@@ -103,9 +105,10 @@ export class RealBle implements BleTransport {
         NUS_SERVICE_UUID,
         NUS_TX_UUID,
         (error, characteristic) => {
-          // Errors here are normal when the link closes; nothing to parse yet.
+          // Errors here are normal when the link closes.
           if (error || !characteristic?.value) return;
-          this.txListeners.forEach((l) => l(characteristic.value!));
+          const bytes = base64ToBytes(characteristic.value);
+          if (bytes.length > 0) this.txListeners.forEach((l) => l(bytes));
         },
       );
       return { id: device.id, name: device.name ?? device.localName ?? DEVICE_NAME };
@@ -130,7 +133,16 @@ export class RealBle implements BleTransport {
     return () => sub.remove();
   }
 
-  onTxData(listener: (base64: string) => void): () => void {
+  async writeRx(deviceId: string, text: string): Promise<void> {
+    await this.manager.writeCharacteristicWithResponseForDevice(
+      deviceId,
+      NUS_SERVICE_UUID,
+      NUS_RX_UUID,
+      bytesToBase64(asciiToBytes(text)),
+    );
+  }
+
+  onTxData(listener: (bytes: Uint8Array) => void): () => void {
     this.txListeners.add(listener);
     return () => this.txListeners.delete(listener);
   }

@@ -30,7 +30,7 @@ const light: Theme = {
   dangerBg: '#FEE4E2',
   warningBg: '#FEF0C7',
   warningText: '#7A2E0E',
-  chart: ['#0052CC', '#C4320A'],
+  chart: ['#0052CC', '#C4320A', '#067647'],
 };
 
 const dark: Theme = {
@@ -46,7 +46,7 @@ const dark: Theme = {
   dangerBg: '#3D1210',
   warningBg: '#3D2E05',
   warningText: '#FEDF89',
-  chart: ['#4C9AFF', '#FF9C66'],
+  chart: ['#4C9AFF', '#FF9C66', '#47CD89'],
 };
 
 export function useTheme(): Theme {

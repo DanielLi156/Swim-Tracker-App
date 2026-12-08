@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { DeviceLink } from '../device/DeviceLink';
 import { MockBle } from '../mock/MockBle';
 import { createRealBle, realBleAvailable } from './loadRealBle';
 import {
@@ -51,6 +52,7 @@ class SwimBleManager {
   private stopStateWatch: (() => void) | null = null;
   private stopDisconnectWatch: (() => void) | null = null;
   private cancelScan: (() => void) | null = null;
+  private deviceLink: DeviceLink | null = null;
   private snapshot: BleSnapshot;
 
   constructor() {
@@ -177,10 +179,17 @@ class SwimBleManager {
         `Could not connect to SwimTracker. Make sure it is on and nearby.\n(${detail})`,
       );
     }
+    this.deviceLink?.close();
+    this.deviceLink = new DeviceLink(
+      (text) => t.writeRx(device.id, text),
+      (listener) => t.onTxData(listener),
+    );
     this.stopDisconnectWatch?.();
     this.stopDisconnectWatch = t.onDisconnected(device.id, () => {
       this.stopDisconnectWatch?.();
       this.stopDisconnectWatch = null;
+      this.deviceLink?.close();
+      this.deviceLink = null;
       if (this.snapshot.connection === 'connected') this.set({ connection: 'lost' });
     });
     this.set({ device, connection: 'connected' });
@@ -192,6 +201,8 @@ class SwimBleManager {
     const { device } = this.snapshot;
     this.stopDisconnectWatch?.();
     this.stopDisconnectWatch = null;
+    this.deviceLink?.close();
+    this.deviceLink = null;
     this.set({ device: null, connection: 'disconnected' });
     if (device) await this.transport().disconnect(device.id);
   }
@@ -201,9 +212,12 @@ class SwimBleManager {
     if (this.snapshot.mockMode && this.snapshot.connection === 'connected') this.mock.simulateDrop();
   }
 
-  /** Raw TX notifications (base64). Hook for the future download protocol. */
-  onTxData(listener: (base64: string) => void): () => void {
-    return this.transport().onTxData(listener);
+  /** Command channel to the connected tracker (LIST, GET, ...). Throws if not connected. */
+  link(): DeviceLink {
+    if (!this.deviceLink || this.snapshot.connection !== 'connected') {
+      throw new BleUserError('Not connected to SwimTracker.');
+    }
+    return this.deviceLink;
   }
 }
 

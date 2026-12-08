@@ -39,7 +39,8 @@
           "neverForLocation": true,
           "bluetoothAlwaysPermission": "SwimTracker uses Bluetooth to download your swim sessions."
         }
-      ]
+      ],
+      ["expo-build-properties", { "ios": { "deploymentTarget": "17.0" } }]
     ]
   }
 }

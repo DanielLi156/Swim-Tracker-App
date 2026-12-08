@@ -77,6 +77,10 @@ export class ByteQueue {
     this.buf = new Uint8Array(0);
   }
 
+  get length(): number {
+    return this.buf.length;
+  }
+
   /** Next line without its \r\n, or null if no full line has arrived yet. */
   readLine(): string | null {
     const nl = this.buf.indexOf(0x0a);

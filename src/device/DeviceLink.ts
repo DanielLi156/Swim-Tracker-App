@@ -1,4 +1,4 @@
-import { ByteQueue, crc32 } from './bytes';
+import { ByteQueue, bytesToAscii, crc32 } from './bytes';
 
 /**
  * Text command protocol of the STM32 firmware, carried over the Nordic UART
@@ -29,6 +29,14 @@ export interface DownloadOptions {
 
 type Parser<T> = (q: ByteQueue) => T | undefined;
 
+/** Printable preview of raw bytes for logs and error messages. */
+function preview(bytes: Uint8Array, max = 48): string {
+  return bytesToAscii(bytes.subarray(0, max))
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/[^\x20-\x7e]/g, '.');
+}
+
 function friendlyError(reason: string): string {
   switch (reason.trim()) {
     case 'recording':
@@ -49,7 +57,7 @@ function throwIfErr(line: string) {
 
 export class DeviceLink {
   private q = new ByteQueue();
-  private active: { poll: () => void; fail: (e: Error) => void } | null = null;
+  private active: { onBytes: (b: Uint8Array) => void; fail: (e: Error) => void } | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private closed = false;
   private unsubscribe: () => void;
@@ -57,10 +65,14 @@ export class DeviceLink {
   constructor(
     private write: (text: string) => Promise<void>,
     subscribe: (listener: (bytes: Uint8Array) => void) => () => void,
+    private log: (msg: string) => void = () => {},
   ) {
     this.unsubscribe = subscribe((bytes) => {
-      this.q.push(bytes);
-      this.active?.poll();
+      if (!this.active) {
+        this.log(`<- ${bytes.length} B with no command waiting: "${preview(bytes)}"`);
+        return;
+      }
+      this.active.onBytes(bytes);
     });
   }
 
@@ -72,7 +84,12 @@ export class DeviceLink {
   }
 
   /** Send one command and parse its reply. Commands run one at a time. */
-  private request<T>(cmd: string, parse: Parser<T>, timeoutMs: number): Promise<T> {
+  private request<T>(
+    cmd: string,
+    parse: Parser<T>,
+    timeoutMs: number,
+    onReceived?: (totalBytes: number) => void,
+  ): Promise<T> {
     const run = () =>
       new Promise<T>((resolve, reject) => {
         if (this.closed) {
@@ -80,31 +97,54 @@ export class DeviceLink {
           return;
         }
         let done = false;
-        const finish = (fn: () => void) => {
+        let received = 0;
+        let head = new Uint8Array(0); // first bytes of the reply, for diagnostics
+        const startedAt = Date.now();
+        const finish = (fn: () => void, outcome: string) => {
           if (done) return;
           done = true;
           clearTimeout(timer);
           this.active = null;
+          this.log(`   ${cmd}: ${outcome} (${received} B in ${Date.now() - startedAt} ms)`);
           fn();
         };
-        const timer = setTimeout(
-          () => finish(() => reject(new DeviceError(`SwimTracker did not answer (${cmd.split(' ')[0]}).`))),
-          timeoutMs,
-        );
+        const timer = setTimeout(() => {
+          const got =
+            received === 0
+              ? 'Nothing came back. Is the STM32 powered and wired to the XIAO?'
+              : `Got ${received} bytes, starting "${preview(head)}".`;
+          finish(
+            () => reject(new DeviceError(`SwimTracker did not answer ${cmd.split(' ')[0]} in time. ${got}`)),
+            'timeout',
+          );
+        }, timeoutMs);
         this.q.clear(); // drop leftovers from earlier replies
         this.active = {
-          poll: () => {
+          onBytes: (bytes) => {
+            received += bytes.length;
+            if (head.length < 48) {
+              const h = new Uint8Array(head.length + bytes.length);
+              h.set(head);
+              h.set(bytes, head.length);
+              head = h.subarray(0, 48);
+            }
+            onReceived?.(received);
+            this.q.push(bytes);
             try {
               const result = parse(this.q);
-              if (result !== undefined) finish(() => resolve(result));
+              if (result !== undefined) finish(() => resolve(result), 'ok');
             } catch (e) {
-              finish(() => reject(e));
+              finish(() => reject(e), `error: ${e instanceof Error ? e.message : e}`);
             }
           },
-          fail: (e) => finish(() => reject(e)),
+          fail: (e) => finish(() => reject(e), `failed: ${e.message}`),
         };
+        this.log(`-> ${cmd}`);
         this.write(`${cmd}\n`).catch((e) =>
-          finish(() => reject(new DeviceError(`Could not send to SwimTracker: ${e?.message ?? e}`))),
+          finish(
+            () => reject(new DeviceError(`Could not send to SwimTracker: ${e?.message ?? e}`)),
+            `write failed: ${e?.message ?? e}`,
+          ),
         );
       });
     const p = this.chain.then(run, run);
@@ -153,7 +193,12 @@ export class DeviceLink {
   }
 
   /** One GET. Resolves with the bytes after checking the CRC. */
-  get(index: number, offset: number, len: number): Promise<Uint8Array> {
+  get(
+    index: number,
+    offset: number,
+    len: number,
+    onReceived?: (bytes: number) => void,
+  ): Promise<Uint8Array> {
     let dataLen: number | null = null;
     let data: Uint8Array | null = null;
     return this.request(
@@ -178,6 +223,7 @@ export class DeviceLink {
         return data;
       },
       8000,
+      onReceived,
     );
   }
 
@@ -192,10 +238,14 @@ export class DeviceLink {
       let chunk: Uint8Array | null = null;
       for (let attempt = 1; !chunk; attempt++) {
         try {
-          chunk = await this.get(index, offset, len);
+          chunk = await this.get(index, offset, len, (n) =>
+            // live progress inside a chunk (reply header bytes make this approximate)
+            opts.onProgress?.(offset + Math.min(n, len), totalBytes),
+          );
         } catch (e) {
           const retryable = e instanceof DeviceError && /CRC|did not answer|Garbled/.test(e.message);
           if (!retryable || attempt >= GET_RETRIES || this.closed) throw e;
+          this.log(`   retrying chunk at ${offset} (attempt ${attempt + 1})`);
         }
       }
       if (chunk.length === 0) throw new DeviceError('SwimTracker sent an empty chunk.');

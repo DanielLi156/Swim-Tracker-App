@@ -183,6 +183,8 @@ class SwimBleManager {
     this.deviceLink = new DeviceLink(
       (text) => t.writeRx(device.id, text),
       (listener) => t.onTxData(listener),
+      // Shows in the Metro terminal during development.
+      __DEV__ ? (msg) => console.log(`[SwimTracker] ${msg}`) : undefined,
     );
     this.stopDisconnectWatch?.();
     this.stopDisconnectWatch = t.onDisconnected(device.id, () => {

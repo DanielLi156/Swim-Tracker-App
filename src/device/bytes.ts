@@ -98,3 +98,16 @@ export class ByteQueue {
     return out;
   }
 }
+
+/** Printable view of raw bytes: \r \n shown escaped, other non-ASCII as hex. */
+export function describeBytes(bytes: Uint8Array, max = 64): string {
+  let s = '';
+  for (let i = 0; i < Math.min(bytes.length, max); i++) {
+    const b = bytes[i];
+    if (b === 0x0d) s += '\\r';
+    else if (b === 0x0a) s += '\\n';
+    else if (b >= 0x20 && b < 0x7f) s += String.fromCharCode(b);
+    else s += `\\x${b.toString(16).padStart(2, '0')}`;
+  }
+  return bytes.length > max ? `${s}…` : s;
+}

@@ -1,4 +1,4 @@
-import { ByteQueue, bytesToAscii, crc32 } from './bytes';
+import { ByteQueue, crc32, describeBytes } from './bytes';
 
 /**
  * Text command protocol of the STM32 firmware, carried over the Nordic UART
@@ -29,13 +29,7 @@ export interface DownloadOptions {
 
 type Parser<T> = (q: ByteQueue) => T | undefined;
 
-/** Printable preview of raw bytes for logs and error messages. */
-function preview(bytes: Uint8Array, max = 48): string {
-  return bytesToAscii(bytes.subarray(0, max))
-    .replace(/\r/g, '\\r')
-    .replace(/\n/g, '\\n')
-    .replace(/[^\x20-\x7e]/g, '.');
-}
+export type LinkLogDir = 'out' | 'in' | 'info' | 'error';
 
 function friendlyError(reason: string): string {
   switch (reason.trim()) {
@@ -65,11 +59,11 @@ export class DeviceLink {
   constructor(
     private write: (text: string) => Promise<void>,
     subscribe: (listener: (bytes: Uint8Array) => void) => () => void,
-    private log: (msg: string) => void = () => {},
+    private log: (dir: LinkLogDir, text: string) => void = () => {},
   ) {
     this.unsubscribe = subscribe((bytes) => {
       if (!this.active) {
-        this.log(`<- ${bytes.length} B with no command waiting: "${preview(bytes)}"`);
+        this.log('in', `${bytes.length} B (no command waiting) "${describeBytes(bytes)}"`);
         return;
       }
       this.active.onBytes(bytes);
@@ -105,14 +99,17 @@ export class DeviceLink {
           done = true;
           clearTimeout(timer);
           this.active = null;
-          this.log(`   ${cmd}: ${outcome} (${received} B in ${Date.now() - startedAt} ms)`);
+          this.log(
+            outcome === 'ok' ? 'info' : 'error',
+            `${cmd}: ${outcome} (${received} B in ${Date.now() - startedAt} ms)`,
+          );
           fn();
         };
         const timer = setTimeout(() => {
           const got =
             received === 0
               ? 'Nothing came back. Is the STM32 powered and wired to the XIAO?'
-              : `Got ${received} bytes, starting "${preview(head)}".`;
+              : `Got ${received} bytes, starting "${describeBytes(head, 48)}".`;
           finish(
             () => reject(new DeviceError(`SwimTracker did not answer ${cmd.split(' ')[0]} in time. ${got}`)),
             'timeout',
@@ -122,6 +119,7 @@ export class DeviceLink {
         this.active = {
           onBytes: (bytes) => {
             received += bytes.length;
+            this.log('in', `${bytes.length} B "${describeBytes(bytes)}"`);
             if (head.length < 48) {
               const h = new Uint8Array(head.length + bytes.length);
               h.set(head);
@@ -139,14 +137,37 @@ export class DeviceLink {
           },
           fail: (e) => finish(() => reject(e), `failed: ${e.message}`),
         };
-        this.log(`-> ${cmd}`);
-        this.write(`${cmd}\n`).catch((e) =>
+        this.log('out', cmd);
+        this.write(`${cmd}\n`).then(
+          () => this.log('info', 'write ok'),
+          (e) =>
           finish(
             () => reject(new DeviceError(`Could not send to SwimTracker: ${e?.message ?? e}`)),
             `write failed: ${e?.message ?? e}`,
           ),
         );
       });
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => {});
+    return p;
+  }
+
+  /**
+   * Debugging: send any text without waiting for a reply. Replies show up in the
+   * log as "no command waiting". Runs after any command in progress.
+   */
+  sendRaw(text: string): Promise<void> {
+    const run = async () => {
+      if (this.closed) throw new DeviceError('Not connected to SwimTracker.');
+      this.log('out', `${text} (manual)`);
+      try {
+        await this.write(`${text}\n`);
+        this.log('info', 'write ok');
+      } catch (e) {
+        this.log('error', `write failed: ${e instanceof Error ? e.message : e}`);
+        throw e;
+      }
+    };
     const p = this.chain.then(run, run);
     this.chain = p.catch(() => {});
     return p;
@@ -245,7 +266,7 @@ export class DeviceLink {
         } catch (e) {
           const retryable = e instanceof DeviceError && /CRC|did not answer|Garbled/.test(e.message);
           if (!retryable || attempt >= GET_RETRIES || this.closed) throw e;
-          this.log(`   retrying chunk at ${offset} (attempt ${attempt + 1})`);
+          this.log('error', `retrying chunk at ${offset} (attempt ${attempt + 1})`);
         }
       }
       if (chunk.length === 0) throw new DeviceError('SwimTracker sent an empty chunk.');

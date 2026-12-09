@@ -13,6 +13,7 @@ import { bleManager } from '../../src/ble/BleManager';
 import { useBle } from '../../src/ble/useBle';
 import { getSessionSource } from '../../src/data/SessionSource';
 import type { Session } from '../../src/data/types';
+import { BleLogPanel } from '../../src/ui/BleLogPanel';
 import { ConnectionBanner, MockBanner } from '../../src/ui/ConnectionBanner';
 import { Banner, Button } from '../../src/ui/components';
 import { formatDistance, formatDuration } from '../../src/ui/format';
@@ -85,6 +86,7 @@ export default function SessionsScreen() {
       data={sessions ?? []}
       keyExtractor={(s) => String(s.id)}
       ListHeaderComponent={header}
+      ListFooterComponent={<View style={{ marginTop: space.md }}><BleLogPanel /></View>}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.primary} />}
       renderItem={({ item }) => <SessionRow session={item} />}
       ListEmptyComponent={

@@ -5,6 +5,7 @@ import { lapDistancePerStroke, lapStrokeRate, summarize } from '../../src/data/m
 import { getSessionSource } from '../../src/data/SessionSource';
 import { SAMPLE_BYTES } from '../../src/device/imu';
 import type { ImuData, SessionDetail } from '../../src/data/types';
+import { BleLogPanel } from '../../src/ui/BleLogPanel';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { Banner, Button, Card, SectionTitle } from '../../src/ui/components';
 import { formatDistance, formatDuration, formatNumber } from '../../src/ui/format';
@@ -74,6 +75,7 @@ function DetailBody({ detail }: { detail: SessionDetail }) {
 
       <SectionTitle>Motion data</SectionTitle>
       <MotionCard sessionId={detail.session.id} totalBytes={detail.session.sampleCount * SAMPLE_BYTES} />
+      <BleLogPanel initiallyOpen />
 
       <SectionTitle>Laps</SectionTitle>
       <Card style={{ padding: 0, overflow: 'hidden' }}>

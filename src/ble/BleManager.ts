@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { DeviceLink } from '../device/DeviceLink';
+import { bleLog } from './bleLog';
 import { MockBle } from '../mock/MockBle';
 import { createRealBle, realBleAvailable } from './loadRealBle';
 import {
@@ -170,11 +171,13 @@ class SwimBleManager {
     this.stopScan();
     const t = this.transport();
     let device: ConnectedDevice;
+    bleLog.add('info', `connecting to ${deviceId}${t.kind === 'mock' ? ' (mock)' : ''}`);
     try {
       device = await t.connect(deviceId);
     } catch (e) {
-      if (e instanceof BleUserError) throw e;
       const detail = e instanceof Error ? e.message : String(e);
+      bleLog.add('error', `connect failed: ${detail}`);
+      if (e instanceof BleUserError) throw e;
       throw new BleUserError(
         `Could not connect to SwimTracker. Make sure it is on and nearby.\n(${detail})`,
       );
@@ -183,8 +186,7 @@ class SwimBleManager {
     this.deviceLink = new DeviceLink(
       (text) => t.writeRx(device.id, text),
       (listener) => t.onTxData(listener),
-      // Shows in the Metro terminal during development.
-      __DEV__ ? (msg) => console.log(`[SwimTracker] ${msg}`) : undefined,
+      (dir, text) => bleLog.add(dir, text),
     );
     this.stopDisconnectWatch?.();
     this.stopDisconnectWatch = t.onDisconnected(device.id, () => {
@@ -192,8 +194,12 @@ class SwimBleManager {
       this.stopDisconnectWatch = null;
       this.deviceLink?.close();
       this.deviceLink = null;
-      if (this.snapshot.connection === 'connected') this.set({ connection: 'lost' });
+      if (this.snapshot.connection === 'connected') {
+        bleLog.add('error', 'connection lost');
+        this.set({ connection: 'lost' });
+      }
     });
+    bleLog.add('info', 'ready');
     this.set({ device, connection: 'connected' });
     return device;
   }
@@ -206,12 +212,20 @@ class SwimBleManager {
     this.deviceLink?.close();
     this.deviceLink = null;
     this.set({ device: null, connection: 'disconnected' });
-    if (device) await this.transport().disconnect(device.id);
+    if (device) {
+      bleLog.add('info', 'disconnected');
+      await this.transport().disconnect(device.id);
+    }
   }
 
   /** Mock mode only: pretend the link dropped, to test the "connection lost" banner. */
   simulateDrop(): void {
     if (this.snapshot.mockMode && this.snapshot.connection === 'connected') this.mock.simulateDrop();
+  }
+
+  /** Debug console: send any command text; replies appear in the Bluetooth log. */
+  async sendRaw(text: string): Promise<void> {
+    await this.link().sendRaw(text);
   }
 
   /** Command channel to the connected tracker (LIST, GET, ...). Throws if not connected. */

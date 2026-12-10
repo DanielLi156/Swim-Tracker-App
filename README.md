@@ -157,6 +157,24 @@ out around 11 KB/s), so the detail screen shows progress and keeps downloaded se
 memory until the app closes. Leaving the screen cancels the download. Downloads fail with
 a clear message while the tracker is recording.
 
+## Downloading sessions to a PC (for training)
+
+`tools/download_sessions.py` downloads sessions over Bluetooth straight to the PC, using
+the same `LIST`/`GET` commands as the app. Disconnect the phone app first (the tracker
+takes one connection at a time).
+
+```
+pip install -r tools/requirements.txt
+python tools/download_sessions.py --list   # what is on the tracker
+python tools/download_sessions.py          # download everything not saved yet
+```
+
+Files go to `data/raw/`: `session_NN.csv` (t_s, ax_g, ay_g, az_g, gx_dps, gy_dps,
+gz_dps at 100 Hz), `session_NN.bin` (exact device bytes) and `sessions.csv`. New
+sessions are added to `data/labels.csv`: fill in the stroke, laps and pool length
+for each one. Session numbers restart after an `ERASE`, so move `data/` aside before
+erasing the tracker.
+
 ## Code layout
 
 ```

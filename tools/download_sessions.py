@@ -15,7 +15,8 @@ Output (default folder data/raw/):
     session_03.csv   t_s, ax_g, ay_g, az_g, gx_dps, gy_dps, gz_dps   (100 Hz)
     session_03.bin   the exact bytes from the tracker (12 bytes per sample)
     sessions.csv     index, samples, duration_s for everything downloaded
-    ../labels.csv    one row per session for you to fill in (stroke, laps, pool)
+    ../labels.csv    one row per session for you to fill in (stroke, laps,
+                     strokes per lap as e.g. 10;11, pool)
 
 Disconnect the phone app first: the tracker accepts one connection at a time.
 Session numbers restart after an ERASE, so move old files away before erasing.
@@ -46,7 +47,7 @@ GYRO_LSB_PER_DPS = 16.4
 GET_MAX_LEN = 1024
 GET_RETRIES = 3
 
-LABEL_COLUMNS = ["session", "stroke", "laps", "pool_length", "pool_unit", "notes"]
+LABEL_COLUMNS = ["session", "stroke", "laps", "lap_strokes", "pool_length", "pool_unit", "notes"]
 
 
 class DeviceError(Exception):
@@ -223,7 +224,7 @@ def add_label_rows(path: Path, indices: list[int]) -> list[int]:
             if write_header:
                 w.writerow(LABEL_COLUMNS)
             for i in new:
-                w.writerow([i, "", "", "25", "yd", ""])
+                w.writerow([i, "", "", "", "25", "yd", ""])
     return new
 
 

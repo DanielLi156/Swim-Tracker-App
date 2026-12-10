@@ -1,0 +1,15 @@
+session,stroke,laps,lap_strokes,pool_length,pool_unit,notes
+3,,,,25,yd,short test recording (8 s) - not a swim
+4,,,,25,yd,short test recording (1.5 s) - not a swim
+30,freestyle,,,25,yd,swim 1
+31,freestyle,2,10;11,25,yd,swim 2
+32,freestyle,2,11;11,25,yd,swim 3
+33,backstroke,2,12;11,25,yd,swim 4; last stroke of lap 1 is a flip to face down for the turn
+34,backstroke,2,12;11,25,yd,swim 5; last stroke of lap 1 is a flip to face down for the turn
+35,backstroke,2,12;11,25,yd,swim 6; last stroke of lap 1 is a flip to face down for the turn
+36,breaststroke,2,6;7,25,yd,swim 7
+37,breaststroke,2,6;6,25,yd,swim 8
+38,breaststroke,2,5;6,25,yd,swim 9
+39,butterfly,2,10;10,25,yd,swim 10
+40,butterfly,2,10;10,25,yd,swim 11
+41,butterfly,2,10;10,25,yd,swim 12

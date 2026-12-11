@@ -35,6 +35,13 @@ export class DeviceSessionSource implements SessionSource {
     return list.reverse();
   }
 
+  async eraseAll(): Promise<void> {
+    await bleManager.link().erase();
+    // Session numbers restart at 1, so forget everything cached for this tracker.
+    this.sessions.clear();
+    this.details.clear();
+  }
+
   async getSessionDetail(id: number, opts?: DownloadOptions): Promise<SessionDetail> {
     if (!this.sessions.has(id)) await this.listSessions();
     const session = this.sessions.get(id);

@@ -5,6 +5,7 @@ import { ByteQueue, crc32, describeBytes } from './bytes';
  * Service by the XIAO bridge (phone -> RX -> UART, UART -> TX notifications).
  *
  *   PING                  -> PONG
+ *   ERASE                 -> ERASING, then ERASED when the whole chip is wiped
  *   LIST                  -> SESSIONS <n>, then "S <index> <sampleCount>" per session, then END
  *   GET <idx> <off> <len> -> DATA <idx> <off> <len>, <len raw bytes>, CRC <8 hex digits>
  *   any error             -> ERR <reason>
@@ -171,6 +172,22 @@ export class DeviceLink {
     const p = this.chain.then(run, run);
     this.chain = p.catch(() => {});
     return p;
+  }
+
+  /** Wipe every session on the tracker. The chip erase can take a few minutes. */
+  erase(): Promise<void> {
+    return this.request(
+      'ERASE',
+      (q) => {
+        let line;
+        while ((line = q.readLine()) !== null) {
+          throwIfErr(line);
+          if (/ERASED\s*$/.test(line)) return true;
+        }
+        return undefined;
+      },
+      240_000, // firmware itself waits up to 200 s for the chip
+    ).then(() => {});
   }
 
   ping(): Promise<void> {

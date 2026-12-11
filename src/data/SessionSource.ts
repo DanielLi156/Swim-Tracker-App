@@ -8,6 +8,8 @@ export interface SessionSource {
   listSessions(): Promise<Session[]>;
   /** Download one recording and analyze it. Can take a while; reports progress. */
   getSessionDetail(id: number, opts?: DownloadOptions): Promise<SessionDetail>;
+  /** Delete every session on the device. Cannot be undone. */
+  eraseAll(): Promise<void>;
 }
 
 let current: SessionSource = new DeviceSessionSource();

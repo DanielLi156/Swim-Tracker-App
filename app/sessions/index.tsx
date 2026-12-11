@@ -2,6 +2,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
   FlatList,
   Pressable,
   RefreshControl,
@@ -25,6 +27,8 @@ export default function SessionsScreen() {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [erasing, setErasing] = useState(false);
+  const [eraseError, setEraseError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -47,6 +51,52 @@ export default function SessionsScreen() {
     await load();
     setRefreshing(false);
   };
+
+  const erase = async () => {
+    setErasing(true);
+    setEraseError(null);
+    try {
+      await getSessionSource().eraseAll();
+      await load();
+    } catch (e) {
+      setEraseError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setErasing(false);
+    }
+  };
+
+  const confirmErase = () => {
+    const title = 'Erase all sessions?';
+    const message =
+      'This deletes every recording on the tracker and cannot be undone. Download sessions you want to keep first.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`${title}\n\n${message}`)) erase();
+      return;
+    }
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Erase', style: 'destructive', onPress: erase },
+    ]);
+  };
+
+  const footer = (
+    <View style={{ marginTop: space.md, gap: space.md }}>
+      {erasing && (
+        <Banner kind="warning" message="Erasing the tracker. This can take a few minutes; keep it switched on." />
+      )}
+      {eraseError && <Banner kind="error" message={eraseError} />}
+      {sessions && sessions.length > 0 && (
+        <Button
+          title={erasing ? 'Erasing…' : 'Erase all sessions'}
+          variant="danger"
+          loading={erasing}
+          disabled={erasing || ble.connection !== 'connected'}
+          onPress={confirmErase}
+        />
+      )}
+      <BleLogPanel />
+    </View>
+  );
 
   // Scan screen disconnects when it regains focus.
   const disconnect = () => router.dismissTo('/');
@@ -82,7 +132,7 @@ export default function SessionsScreen() {
       data={sessions ?? []}
       keyExtractor={(s) => String(s.id)}
       ListHeaderComponent={header}
-      ListFooterComponent={<View style={{ marginTop: space.md }}><BleLogPanel /></View>}
+      ListFooterComponent={footer}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.primary} />}
       renderItem={({ item }) => <SessionRow session={item} />}
       ListEmptyComponent={

@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,12 +9,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { bleManager } from '../../src/ble/BleManager';
 import { useBle } from '../../src/ble/useBle';
 import { getSessionSource } from '../../src/data/SessionSource';
 import type { Session } from '../../src/data/types';
 import { BleLogPanel } from '../../src/ui/BleLogPanel';
-import { ConnectionBanner, MockBanner } from '../../src/ui/ConnectionBanner';
+import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { Banner, Button } from '../../src/ui/components';
 import { formatDistance, formatDuration } from '../../src/ui/format';
 import { StrokeTag } from '../../src/ui/StrokeTag';
@@ -36,9 +35,12 @@ export default function SessionsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Also reloads on return from a session, to show its new distance and stroke.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -51,12 +53,7 @@ export default function SessionsScreen() {
 
   const header = (
     <View style={{ gap: space.sm, marginBottom: space.md }}>
-      <Pressable
-        // Mock mode only: long-press to simulate the device dropping the link.
-        onLongPress={() => bleManager.simulateDrop()}
-        delayLongPress={1000}
-        style={[styles.deviceCard, { backgroundColor: t.card, borderColor: t.border }]}
-      >
+      <View style={[styles.deviceCard, { backgroundColor: t.card, borderColor: t.border }]}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.deviceName, { color: t.text }]}>{ble.device?.name ?? 'No device'}</Text>
           <Text style={{ color: ble.connection === 'connected' ? t.primary : t.danger, fontWeight: '700', fontSize: 15 }}>
@@ -64,16 +61,15 @@ export default function SessionsScreen() {
           </Text>
         </View>
         <Button title="Disconnect" variant="secondary" onPress={disconnect} />
-      </Pressable>
+      </View>
       <ConnectionBanner />
       {!ble.device && ble.connection === 'disconnected' && (
         <Banner kind="error" message="Not connected to a SwimTracker." actionTitle="Back to scan" onAction={disconnect} />
       )}
-      <MockBanner />
       {error && <Banner kind="error" message={error} actionTitle="Retry" onAction={load} />}
       {sessions && sessions.length > 0 && (
         <Text style={{ color: t.textMuted, fontSize: 13 }}>
-          Sessions and durations are read from the tracker. Distance and stroke are placeholders for now.
+          Open a session to download and analyze it.
         </Text>
       )}
     </View>
@@ -117,10 +113,12 @@ function SessionRow({ session }: { session: Session }) {
       <View style={{ flex: 1, gap: space.sm }}>
         <View style={styles.rowTop}>
           <Text style={[styles.rowTitle, { color: t.text }]}>Session {session.id}</Text>
-          <StrokeTag stroke={session.mainStroke} />
+          {session.result?.mainStroke && <StrokeTag stroke={session.result.mainStroke} />}
         </View>
         <View style={styles.rowStats}>
-          <Stat label="Distance" value={formatDistance(session.distance, session.distanceUnit)} />
+          {session.result && (
+            <Stat label="Distance" value={formatDistance(session.result.distance, session.result.distanceUnit)} />
+          )}
           <Stat label="Duration" value={formatDuration(session.durationSec)} />
         </View>
       </View>

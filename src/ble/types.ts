@@ -29,11 +29,10 @@ export interface ConnectedDevice {
 export class BleUserError extends Error {}
 
 /**
- * The low-level radio. Implemented by RealBle (react-native-ble-plx) and MockBle.
+ * The low-level radio. Implemented by RealBle (react-native-ble-plx).
  * Screens never use this directly; they go through BleManager.
  */
 export interface BleTransport {
-  readonly kind: 'real' | 'mock';
   getState(): Promise<BtState>;
   onStateChange(listener: (state: BtState) => void): () => void;
   /** Android runtime permissions. Resolves false if the user denied them. */

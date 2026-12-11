@@ -1,6 +1,6 @@
 import type { BleTransport } from './types';
 
-// No Web Bluetooth support: the web build always runs in mock mode.
+// No Bluetooth in the browser.
 export function realBleAvailable(): boolean {
   return false;
 }

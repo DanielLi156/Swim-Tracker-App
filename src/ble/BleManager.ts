@@ -1,7 +1,6 @@
 import { Platform } from 'react-native';
 import { DeviceLink } from '../device/DeviceLink';
 import { bleLog } from './bleLog';
-import { MockBle } from '../mock/MockBle';
 import { createRealBle, realBleAvailable } from './loadRealBle';
 import {
   BleUserError,
@@ -14,13 +13,12 @@ import {
 export type ConnectionStatus = 'disconnected' | 'connected' | 'lost';
 
 export interface BleSnapshot {
-  /** False in Expo Go and on web: mock mode is forced on. */
-  nativeAvailable: boolean;
-  mockMode: boolean;
   btState: BtState;
   device: ConnectedDevice | null;
   connection: ConnectionStatus;
 }
+
+const NO_BLUETOOTH = 'This version of the app has no Bluetooth. Open the installed SwimTracker app instead of Expo Go or a browser.';
 
 const SETTLE_TIMEOUT_MS = 15000; // long enough for the iOS permission prompt
 
@@ -33,7 +31,7 @@ export function messageForState(state: BtState): string {
         ? 'Bluetooth access is not allowed. Allow Bluetooth in Settings → SwimTracker.'
         : 'Bluetooth permission is not granted. Allow "Nearby devices" in Settings → Apps → SwimTracker.';
     case 'unsupported':
-      return 'Bluetooth LE is not available on this device (the iOS Simulator has none). Turn on mock mode to try the app.';
+      return realBleAvailable() ? 'Bluetooth LE is not available on this device.' : NO_BLUETOOTH;
     case 'poweredOn':
       return '';
     default:
@@ -43,12 +41,11 @@ export function messageForState(state: BtState): string {
 
 /**
  * The app's single entry point for Bluetooth: scan, connect, disconnect, and
- * connection-state events. Picks the real ble-plx transport or MockBle.
+ * connection-state events.
  * React components read its state with useBle().
  */
 class SwimBleManager {
   private real: BleTransport | null = null;
-  private mock = new MockBle();
   private listeners = new Set<() => void>();
   private stopStateWatch: (() => void) | null = null;
   private stopDisconnectWatch: (() => void) | null = null;
@@ -57,11 +54,8 @@ class SwimBleManager {
   private snapshot: BleSnapshot;
 
   constructor() {
-    const nativeAvailable = realBleAvailable();
     this.snapshot = {
-      nativeAvailable,
-      mockMode: !nativeAvailable,
-      btState: nativeAvailable ? 'unknown' : 'poweredOn',
+      btState: realBleAvailable() ? 'unknown' : 'unsupported',
       device: null,
       connection: 'disconnected',
     };
@@ -84,30 +78,14 @@ class SwimBleManager {
 
   // ---- transport selection ----
   private transport(): BleTransport {
-    if (this.snapshot.mockMode) return this.mock;
-    if (!this.real) {
-      this.real = createRealBle();
-      if (!this.real) {
-        this.set({ nativeAvailable: false, mockMode: true, btState: 'poweredOn' });
-        return this.mock;
-      }
-    }
+    this.real ??= createRealBle();
+    if (!this.real) throw new BleUserError(NO_BLUETOOTH);
     return this.real;
   }
 
   private watchState(t: BleTransport) {
     this.stopStateWatch?.();
     this.stopStateWatch = t.onStateChange((btState) => this.set({ btState }));
-  }
-
-  async setMockMode(on: boolean): Promise<void> {
-    if (!this.snapshot.nativeAvailable) on = true;
-    if (on === this.snapshot.mockMode) return;
-    this.stopScan();
-    await this.disconnect();
-    this.stopStateWatch?.();
-    this.stopStateWatch = null;
-    this.set({ mockMode: on, btState: on ? 'poweredOn' : 'unknown' });
   }
 
   // ---- scanning ----
@@ -171,7 +149,7 @@ class SwimBleManager {
     this.stopScan();
     const t = this.transport();
     let device: ConnectedDevice;
-    bleLog.add('info', `connecting to ${deviceId}${t.kind === 'mock' ? ' (mock)' : ''}`);
+    bleLog.add('info', `connecting to ${deviceId}`);
     try {
       device = await t.connect(deviceId);
     } catch (e) {
@@ -216,11 +194,6 @@ class SwimBleManager {
       bleLog.add('info', 'disconnected');
       await this.transport().disconnect(device.id);
     }
-  }
-
-  /** Mock mode only: pretend the link dropped, to test the "connection lost" banner. */
-  simulateDrop(): void {
-    if (this.snapshot.mockMode && this.snapshot.connection === 'connected') this.mock.simulateDrop();
   }
 
   /** Debug console: send any command text; replies appear in the Bluetooth log. */

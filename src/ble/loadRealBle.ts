@@ -5,7 +5,7 @@ import type { BleTransport } from './types';
 /**
  * True if this build contains the react-native-ble-plx native module.
  * False in Expo Go. (A dev build in the iOS Simulator has the module but
- * reports 'unsupported'; the user then switches on mock mode.)
+ * reports 'unsupported'.)
  */
 export function realBleAvailable(): boolean {
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return false;
@@ -23,7 +23,7 @@ export function createRealBle(): BleTransport | null {
     const { RealBle } = require('./RealBle') as typeof import('./RealBle');
     return new RealBle();
   } catch (e) {
-    console.warn('BLE native module failed to load, using mock', e);
+    console.warn('BLE native module failed to load', e);
     return null;
   }
 }

@@ -33,7 +33,6 @@ function isSwimTracker(d: Device): boolean {
 }
 
 export class RealBle implements BleTransport {
-  readonly kind = 'real' as const;
   private manager = new PlxManager();
   private txSub: Subscription | null = null;
   private txListeners = new Set<(bytes: Uint8Array) => void>();

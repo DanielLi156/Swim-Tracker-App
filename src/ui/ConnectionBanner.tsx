@@ -19,19 +19,3 @@ export function ConnectionBanner() {
     />
   );
 }
-
-/** Small strip when running without real Bluetooth. */
-export function MockBanner() {
-  const { mockMode, nativeAvailable } = useBle();
-  if (!mockMode) return null;
-  return (
-    <Banner
-      kind="warning"
-      message={
-        nativeAvailable
-          ? 'Mock mode: showing a fake SwimTracker.'
-          : 'Mock mode: no Bluetooth in this build.'
-      }
-    />
-  );
-}

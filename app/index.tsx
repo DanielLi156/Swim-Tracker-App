@@ -5,7 +5,6 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -13,7 +12,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { bleManager, messageForState } from '../src/ble/BleManager';
 import type { ScannedDevice } from '../src/ble/types';
 import { useBle } from '../src/ble/useBle';
-import { MockBanner } from '../src/ui/ConnectionBanner';
 import { Banner, Button } from '../src/ui/components';
 import { rssiLabel } from '../src/ui/format';
 import { radius, space, useTheme } from '../src/ui/theme';
@@ -39,13 +37,6 @@ export default function ScanScreen() {
       return () => bleManager.stopScan();
     }, []),
   );
-
-  const resetResults = () => {
-    setDevices([]);
-    setHasScanned(false);
-    setScanError(null);
-    setConnectError(null);
-  };
 
   const scan = async () => {
     if (scanning) {
@@ -88,32 +79,19 @@ export default function ScanScreen() {
     }
   };
 
-  const toggleMock = async (on: boolean) => {
-    bleManager.stopScan();
-    resetResults();
-    await bleManager.setMockMode(on);
-  };
-
   const stateProblem =
-    !ble.mockMode && ['poweredOff', 'unauthorized', 'unsupported'].includes(ble.btState)
+    ['poweredOff', 'unauthorized', 'unsupported'].includes(ble.btState)
       ? messageForState(ble.btState)
       : null;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: t.bg }]} edges={['top', 'bottom']}>
-      <Pressable
-        onLongPress={() => ble.nativeAvailable && toggleMock(!ble.mockMode)}
-        delayLongPress={800}
-        accessibilityHint="Long-press to toggle mock mode"
-      >
-        <Text style={[styles.title, { color: t.text }]}>SwimTracker</Text>
-      </Pressable>
+      <Text style={[styles.title, { color: t.text }]}>SwimTracker</Text>
       <Text style={[styles.subtitle, { color: t.textMuted }]}>
         Turn on your tracker, then scan to connect.
       </Text>
 
       <View style={styles.stack}>
-        <MockBanner />
         {stateProblem && <Banner kind="error" message={stateProblem} />}
         {scanError && scanError !== stateProblem && <Banner kind="error" message={scanError} />}
         {connectError && (
@@ -163,20 +141,6 @@ export default function ScanScreen() {
         }
       />
 
-      <View style={[styles.mockRow, { borderColor: t.border }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.mockLabel, { color: t.text }]}>Mock mode</Text>
-          <Text style={{ color: t.textMuted, fontSize: 13 }}>
-            {ble.nativeAvailable ? 'Fake device for demos without hardware' : 'Always on: no Bluetooth in this build'}
-          </Text>
-        </View>
-        <Switch
-          value={ble.mockMode}
-          onValueChange={toggleMock}
-          disabled={!ble.nativeAvailable || connectingId != null}
-          accessibilityLabel="Mock mode"
-        />
-      </View>
     </SafeAreaView>
   );
 }
@@ -239,12 +203,4 @@ const styles = StyleSheet.create({
   deviceName: { fontSize: 20, fontWeight: '800' },
   connecting: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   connectText: { fontSize: 17, fontWeight: '700' },
-  mockRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    paddingVertical: space.md,
-    gap: space.md,
-  },
-  mockLabel: { fontSize: 16, fontWeight: '700' },
 });

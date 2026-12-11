@@ -2,18 +2,19 @@ export type Stroke = 'freestyle' | 'backstroke' | 'breaststroke' | 'butterfly' |
 
 export type DistanceUnit = 'yd' | 'm';
 
-/**
- * One row in the sessions list.
- * id, sampleCount and durationSec come from the device.
- * distance and mainStroke are placeholders until swim analysis exists.
- */
+/** One row in the sessions list. */
 export interface Session {
   id: number; // session index on the device (1-based)
   sampleCount: number;
   durationSec: number;
+  /** Known once the recording has been downloaded and analyzed. */
+  result?: SessionResult;
+}
+
+export interface SessionResult {
   distance: number;
   distanceUnit: DistanceUnit;
-  mainStroke: Stroke;
+  mainStroke: Stroke | null; // null = no swimming found
 }
 
 /** One length of the pool. Stroke rate and distance per stroke are derived (see metrics.ts). */
@@ -26,8 +27,10 @@ export interface Lap {
 
 export interface SessionDetail {
   session: Session;
-  poolLength: number; // in session.distanceUnit
+  poolLength: number;
+  distanceUnit: DistanceUnit;
   laps: Lap[];
+  imu: ImuData;
 }
 
 /** Raw IMU recording downloaded from the device, in physical units. */

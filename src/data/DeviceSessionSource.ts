@@ -1,53 +1,67 @@
+import { analyzeLaps } from '../analysis/analyze';
 import { bleManager } from '../ble/BleManager';
 import type { DownloadOptions } from '../device/DeviceLink';
 import { decodeImu, SAMPLE_BYTES, SAMPLE_RATE_HZ } from '../device/imu';
-import { buildSession, placeholderLaps, PLACEHOLDER_POOL } from './placeholderAnalysis';
+import { mainStrokeOf } from './metrics';
 import type { SessionSource } from './SessionSource';
-import type { ImuData, Session, SessionDetail } from './types';
+import type { DistanceUnit, Session, SessionDetail } from './types';
+
+/** Distance is laps x pool length, so change this if you swim in a different pool. */
+const POOL: { length: number; unit: DistanceUnit } = { length: 25, unit: 'yd' };
 
 /**
- * Sessions from the connected SwimTracker (real device or the mock firmware).
- * Session list and IMU data are real; laps/strokes/distance come from
- * placeholderAnalysis until real analysis is written.
- * Downloads are kept in memory for this app run only (no local storage yet).
+ * Sessions from the connected SwimTracker. Analyzed sessions are kept in
+ * memory until the app closes.
  */
 export class DeviceSessionSource implements SessionSource {
   private sessions = new Map<number, Session>();
-  private imuCache = new Map<string, ImuData>();
+  private details = new Map<string, SessionDetail>();
+
+  private key(id: number, sampleCount: number): string {
+    return `${bleManager.getSnapshot().device?.id ?? ''}:${id}:${sampleCount}`;
+  }
 
   async listSessions(): Promise<Session[]> {
     const entries = await bleManager.link().list();
-    this.sessions.clear();
-    const list = entries.map((e) => buildSession(e.index, e.sampleCount, SAMPLE_RATE_HZ));
-    list.forEach((s) => this.sessions.set(s.id, s));
+    const list = entries.map(
+      ({ index, sampleCount }): Session =>
+        this.details.get(this.key(index, sampleCount))?.session ?? {
+          id: index,
+          sampleCount,
+          durationSec: sampleCount / SAMPLE_RATE_HZ,
+        },
+    );
+    this.sessions = new Map(list.map((s) => [s.id, s]));
     return list.reverse();
   }
 
-  private async session(id: number): Promise<Session> {
+  async getSessionDetail(id: number, opts?: DownloadOptions): Promise<SessionDetail> {
     if (!this.sessions.has(id)) await this.listSessions();
-    const s = this.sessions.get(id);
-    if (!s) throw new Error(`Session ${id} is not on the device.`);
-    return s;
-  }
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`Session ${id} is not on the device.`);
 
-  async getSessionDetail(id: number): Promise<SessionDetail> {
-    const session = await this.session(id);
-    return {
-      session,
-      poolLength: PLACEHOLDER_POOL.length,
-      laps: placeholderLaps(id, session.durationSec),
-    };
-  }
-
-  async getImuData(id: number, opts?: DownloadOptions): Promise<ImuData> {
-    const session = await this.session(id);
-    const deviceId = bleManager.getSnapshot().device?.id ?? '';
-    const key = `${deviceId}:${id}:${session.sampleCount}`;
-    const cached = this.imuCache.get(key);
+    const key = this.key(id, session.sampleCount);
+    const cached = this.details.get(key);
     if (cached) return cached;
+
     const bytes = await bleManager.link().download(id, session.sampleCount * SAMPLE_BYTES, opts);
     const imu = decodeImu(bytes);
-    this.imuCache.set(key, imu);
-    return imu;
+    const laps = analyzeLaps(imu);
+    const detail: SessionDetail = {
+      session: {
+        ...session,
+        result: {
+          distance: laps.length * POOL.length,
+          distanceUnit: POOL.unit,
+          mainStroke: laps.length > 0 ? mainStrokeOf(laps) : null,
+        },
+      },
+      poolLength: POOL.length,
+      distanceUnit: POOL.unit,
+      laps,
+      imu,
+    };
+    this.details.set(key, detail);
+    return detail;
   }
 }

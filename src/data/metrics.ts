@@ -27,13 +27,13 @@ export function mainStrokeOf(laps: Lap[]): Stroke {
 }
 
 export function summarize(detail: SessionDetail): SessionSummary {
-  const { laps, poolLength, session } = detail;
+  const { laps, poolLength, session, distanceUnit } = detail;
   const swimTime = laps.reduce((t, l) => t + l.timeSec, 0);
   const totalStrokes = laps.reduce((t, l) => t + l.strokeCount, 0);
   const totalDistance = laps.length * poolLength;
   return {
     totalDistance,
-    distanceUnit: session.distanceUnit,
+    distanceUnit,
     totalTimeSec: session.durationSec,
     lapCount: laps.length,
     pacePer100Sec: totalDistance > 0 ? (swimTime / totalDistance) * 100 : 0,

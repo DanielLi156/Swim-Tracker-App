@@ -4,29 +4,16 @@ Phone app for SwimTracker, a waist-worn swim tracker (Stanford EE186 final proje
 The STM32 records IMU data to flash during a swim. Afterwards the phone connects over
 Bluetooth Low Energy (Nordic UART Service) to view the recorded sessions.
 
-**What is real and what is not (yet):**
-
-- Real, from the tracker: the session list, each session's duration (sample count /
-  100 Hz), and the raw accelerometer/gyro recording (shown as charts).
-- Placeholder: distance, laps, stroke type, stroke counts and pace. They are invented
-  from the real duration in `src/data/placeholderAnalysis.ts` until swim analysis exists.
+Opening a session downloads its recording and shows laps, stroke type, stroke counts,
+distance and pace, all computed on the phone (see "Swim analysis").
 
 Stack: Expo SDK 58 (React Native, TypeScript), expo-router, react-native-ble-plx,
 expo-dev-client. iOS is the primary target; Android should also work.
 
 ---
 
-## Where it runs
-
-| Where | Bluetooth | How |
-|---|---|---|
-| Expo Go on iPhone | Mock only | `npx expo start --go`, scan QR with the Camera app |
-| Web browser | Mock only | `npx expo start --web` |
-| iOS Simulator (dev build) | Mock only (Simulator has no Bluetooth) | turn on the Mock mode switch |
-| iPhone with the dev build | **Real** | built once on the Mac, then loads JS from any dev server |
-
-When the BLE native module is missing (Expo Go, web) the app switches to mock mode by
-itself and shows "Mock mode: no Bluetooth in this build".
+Bluetooth needs the installed development build on a real phone. Expo Go, the browser and
+the iOS Simulator can open the Scan screen but cannot connect to a tracker.
 
 ## Development workflow (Windows → GitHub → Mac → iPhone)
 
@@ -34,15 +21,10 @@ itself and shows "Mock mode: no Bluetooth in this build".
 
 ```
 npm install
-npx expo start --go
+npx expo start
 ```
 
-- Scan the QR code with the iPhone Camera app to open it in **Expo Go** (mock mode).
-  Expo Go must support SDK 58 (update it from the App Store if it complains).
-- Or press `w` (or run `npx expo start --web`) to open it in the **web browser**.
-- Plain `npx expo start` targets the development build; press `s` in the terminal to
-  switch to Expo Go.
-
+Open SwimTracker on the iPhone (same Wi-Fi) and pick this PC's dev server.
 Before committing: `npm run typecheck`.
 
 ### Mac (first time)
@@ -109,20 +91,6 @@ npx eas-cli@latest build --profile development --platform ios
 ```
 
 Install the build from the link EAS prints, then use `npx expo start` as above.
-`--profile development-simulator` makes a Simulator build instead (free account is fine).
-
-## Mock mode
-
-Mock mode shows a fake "SwimTracker" device that connects instantly, backed by a fake
-firmware that answers `LIST`/`GET` with three synthetic sessions, so the whole app
-(including downloads) can be demoed without hardware.
-
-- **Toggle:** the **Mock mode** switch at the bottom of the Scan screen, or
-  **long-press the "SwimTracker" title** (about 1 s).
-- Forced on in Expo Go and on web (no BLE native module).
-- In mock mode, **long-press the device card** on the Sessions screen to simulate a
-  dropped connection (shows the "connection lost" banner).
-
 ## BLE behaviour
 
 - Service: Nordic UART `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
@@ -175,6 +143,31 @@ sessions are added to `data/labels.csv`: fill in the stroke, laps and pool lengt
 for each one. Session numbers restart after an `ERASE`, so move `data/` aside before
 erasing the tracker.
 
+## Swim analysis
+
+Recordings are 100 Hz accelerometer and gyro. `src/analysis/analyze.ts`:
+
+1. Finds swimming: 3 s windows (one per second) where the body is horizontal and moving.
+2. Splits laps at wall turns (sustained pitch/yaw rotation above 125 deg/s).
+3. Classifies each window's stroke with a logistic regression on 10 numbers (tilt, shaking,
+   rhythm), then takes the vote over the lap.
+4. Counts strokes: body-roll swings for freestyle/backstroke (each arm is one stroke),
+   pitch dips for breaststroke/butterfly (each cycle is one stroke).
+
+Distance is laps x pool length; the pool is set to 25 yd in `src/data/DeviceSessionSource.ts`.
+
+To retrain after recording and labelling more swims:
+
+```
+pip install -r tools/requirements.txt
+python tools/make_windows.py   # cut labelled recordings into windows
+python tools/train.py          # held-out-swim accuracy, writes src/analysis/model.json
+node tools/evaluate.cjs        # run the app's analysis against data/labels.csv
+```
+
+All training swims so far are from one swimmer with the tracker worn one way, so other
+people or placements may be less accurate.
+
 ## Code layout
 
 ```
@@ -193,20 +186,11 @@ src/device/
   DeviceLink.ts               PING / LIST / GET protocol, chunked download with CRC check
   imu.ts                      sample format and decoding
   bytes.ts                    base64, CRC-32, byte queue
-src/mock/
-  MockBle.ts                  fake transport
-  MockFirmware.ts             answers LIST/GET like the STM32, with synthetic IMU data
+src/analysis/                 swim analysis and the trained model
 src/data/
   types.ts                    Session, Lap, SessionDetail, ImuData, SessionSummary
   SessionSource.ts            interface + getSessionSource()/setSessionSource()
   DeviceSessionSource.ts      real sessions from the connected tracker
-  placeholderAnalysis.ts      MADE-UP laps/strokes/distance (replace with real analysis)
   metrics.ts                  stroke rate, distance per stroke, summary
 src/ui/                       theme, stroke tags, chart, shared components
 ```
-
-### Adding real swim analysis later
-
-Replace the body of `placeholderAnalysis.ts` (or have `DeviceSessionSource.getSessionDetail`
-download the IMU data and analyse it). The screens don't change: they only call
-`getSessionSource()`.
